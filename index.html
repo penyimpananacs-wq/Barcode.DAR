@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator ID & QR Center Sidogiri</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&display=swap" rel="stylesheet">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        /* PANEL KONTROL */
+        .panel {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 340px;
+            z-index: 100;
+        }
+
+        textarea {
+            width: 100%; height: 120px; padding: 10px; box-sizing: border-box;
+            border: 1px solid #ccc; border-radius: 8px; margin-bottom: 10px;
+        }
+
+        button {
+            color: white; border: none; padding: 12px; cursor: pointer;
+            border-radius: 8px; font-weight: 700; width: 100%; margin-bottom: 8px;
+            font-family: 'Montserrat', sans-serif;
+        }
+        
+        .btn-process { background-color: #ff8c00; }
+        .btn-download { background-color: #28a745; }
+        .btn-download-all { background-color: #007bff; }
+        button:hover { opacity: 0.9; }
+
+        select { width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 8px; font-weight: 700; border: 1px solid #ccc; }
+
+        /* PREVIEW WRAPPER (Agar muat di layar laptop) */
+        .preview-container {
+            width: 380px;
+            height: 675px;
+            overflow: hidden;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            position: relative;
+            background: #ddd;
+        }
+
+        /* KARTU ASLI (HD 1080x1920) - Inilah yang akan di-download */
+        #printArea {
+            width: 1080px; 
+            height: 1920px;
+            position: absolute;
+            top: 0; left: 0;
+            background-color: white;
+            /* Preview diskalakan agar muat di kotak preview-container */
+            transform: scale(0.3518); 
+            transform-origin: top left;
+        }
+
+        #bgImage {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            object-fit: cover;
+        }
+
+        /* POSISI TEKS & QR (DIKUNCI PADA PIKSEL HD) */
+        .content-layer {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .id-number { 
+            margin-top: 810px; /* Jarak pas dari atas ke area putih */
+            font-weight: 400; /* Regular */
+            font-size: 52px; 
+            color: #000; 
+            letter-spacing: 5px; 
+            text-transform: uppercase;
+        }
+
+        .name { 
+            margin-top: 15px;
+            font-weight: 700; /* Bold */
+            font-size: 56px; 
+            color: #000; 
+            text-transform: uppercase; 
+            width: 85%;
+            text-align: center;
+            line-height: 1.2;
+        }
+        
+        #qrcode-wrapper {
+            margin-top: 80px;
+            background: white; 
+            padding: 30px; 
+            border-radius: 25px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.05);
+        }
+
+        #qrcode img { width: 420px !important; height: 420px !important; }
+
+        #status { font-size: 12px; text-align: center; margin-top: 5px; color: #555; font-weight: bold;}
+    </style>
+</head>
+<body>
+
+    <div class="panel">
+        <h3>1. Pasang Background</h3>
+        <input type="file" id="uploadBg" accept="image/*" style="margin-bottom: 15px; font-size: 12px;">
+        
+        <h3>2. Input Data (Nomor, Nama)</h3>
+        <textarea id="dataInput" placeholder="14380912, ACHMAD QOFFAL"></textarea>
+        <button class="btn-process" onclick="processData()">PROSES DATA</button>
+
+        <hr style="margin: 15px 0; border: 0; border-top: 1px solid #eee;">
+
+        <h3>3. Hasil & Simpan</h3>
+        <select id="dataSelect" onchange="updateView()"></select>
+        <button class="btn-download" onclick="downloadSingle()">⬇ DOWNLOAD 1 KARTU</button>
+        <button class="btn-download-all" id="btnAll" onclick="downloadAll()">⬇ DOWNLOAD SEMUA OTOMATIS</button>
+        <div id="status"></div>
+    </div>
+
+    <div class="preview-container">
+        <div id="printArea">
+            <img id="bgImage" src="">
+            <div class="content-layer">
+                <div class="id-number" id="idDisplay">00000000</div>
+                <div class="name" id="nameDisplay">NAMA LENGKAP</div>
+                <div id="qrcode-wrapper">
+                    <div id="qrcode"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let dataMaster = [];
+        let qr = new QRCode(document.getElementById("qrcode"), {
+            width: 420, height: 420, colorDark : "#000000", colorLight : "#ffffff", correctLevel : QRCode.CorrectLevel.H
+        });
+
+        // Wajib upload file background agar browser tidak memblokir download
+        document.getElementById('uploadBg').addEventListener('change', function(e) {
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                document.getElementById('bgImage').src = event.target.result;
+                document.getElementById('status').innerText = "Background Siap!";
+            }
+            reader.readAsDataURL(e.target.files[0]);
+        });
+
+        function processData() {
+            const raw = document.getElementById("dataInput").value.trim();
+            if(!raw) return alert("Data kosong!");
+            
+            const lines = raw.split('\n');
+            dataMaster = [];
+            const select = document.getElementById("dataSelect");
+            select.innerHTML = ''; 
+
+            lines.forEach((line) => {
+                let p = line.split(/,|\t/);
+                if (p.length >= 2) {
+                    dataMaster.push({ id: p[0].trim(), nama: p[1].trim().toUpperCase() });
+                    select.add(new Option(p[0].trim() + " - " + p[1].trim().toUpperCase(), dataMaster.length - 1));
+                }
+            });
+            updateView();
+        }
+
+        function updateView() {
+            if (dataMaster.length === 0) return;
+            const d = dataMaster[document.getElementById("dataSelect").value];
+            document.getElementById("idDisplay").innerText = d.id;
+            document.getElementById("nameDisplay").innerText = d.nama;
+            qr.clear(); qr.makeCode(d.id);
+        }
+
+        async function downloadSingle() {
+            const area = document.getElementById("printArea");
+            // Hapus efek scale sementara agar hasil foto berukuran asli HD
+            area.style.transform = "none";
+            
+            const canvas = await html2canvas(area, { 
+                scale: 1, 
+                useCORS: true, 
+                width: 1080, 
+                height: 1920 
+            });
+            
+            const link = document.createElement('a');
+            link.download = document.getElementById("idDisplay").innerText + ".png";
+            link.href = canvas.toDataURL("image/png");
+            link.click();
+
+            // Kembalikan scale agar tetap pas di preview browser
+            area.style.transform = "scale(0.3518)";
+        }
+
+        async function downloadAll() {
+            if (dataMaster.length === 0) return alert("Input data dulu!");
+            const btn = document.getElementById("btnAll");
+            btn.disabled = true;
+
+            for (let i = 0; i < dataMaster.length; i++) {
+                document.getElementById("dataSelect").value = i;
+                updateView();
+                document.getElementById("status").innerText = `Progress: ${i+1}/${dataMaster.length}...`;
+                await new Promise(r => setTimeout(r, 800)); // Jeda agar sistem tidak crash
+                await downloadSingle();
+            }
+            document.getElementById("status").innerText = "Semua Selesai!";
+            btn.disabled = false;
+        }
+    </script>
+</body>
+</html>
